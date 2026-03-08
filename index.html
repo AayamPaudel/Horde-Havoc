@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DEPTHS — Survive the Underground</title>
+<style>
+  /* ─── Google Fonts ─── */
+  @import url('https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Special+Elite&family=Share+Tech+Mono&display=swap');
+
+  /* ─── CSS Variables ─── */
+  :root {
+    --cave-dark:    #050508;
+    --cave-stone:   #1a1820;
+    --cave-mid:     #2a2535;
+    --cave-accent:  #6b4f2a;
+    --torch-amber:  #c8732a;
+    --torch-bright: #e8a040;
+    --blood-red:    #8b1a1a;
+    --bone-white:   #c8b89a;
+    --moss-green:   #2d4a28;
+    --slime-green:  #4a7a30;
+    --crystal-blue: #2a4a6a;
+    --glow-amber:   rgba(200, 115, 42, 0.6);
+    --text-main:    #b0a080;
+    --text-dim:     #6a5a40;
+    --hud-bg:       rgba(10, 8, 14, 0.85);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--cave-dark);
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--text-main);
+    user-select: none;
+    cursor: crosshair;
+  }
+
+  #gameCanvas { display:block; margin:0 auto; }
+
+  /* ─── HUD ─── */
+  #ui {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .hud-panel {
+    background: var(--hud-bg);
+    border: 1px solid var(--cave-accent);
+    border-radius: 4px;
+    padding: 8px 12px;
+    box-shadow: 0 0 12px rgba(0,0,0,0.8), inset 0 0 20px rgba(0,0,0,0.5);
+  }
+
+  /* Thin decorative notch on panel corners */
+  .hud-panel::before {
+    content: '';
+    position: absolute;
+    top: -1px; left: -1px;
+    border-top: 6px solid var(--torch-amber);
+    border-left: 6px solid var(--torch-amber);
+  }
+
+  .player-hud {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 190px;
+    position: relative;
+  }
+
+  .p-name {
+    font-family: 'Special Elite', serif;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+  .p1-name { color: var(--torch-bright); }
+  .p2-name { color: #a0c060; }
+
+  .bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .bar-label { width: 22px; text-align: right; font-size: 10px; }
+
+  .bar {
+    height: 8px;
+    border-radius: 1px;
+    flex: 1;
+    background: #0a0a10;
+    overflow: hidden;
+    border: 1px solid #2a2030;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 1px;
+    transition: width .15s;
+  }
+  .hp-fill  { background: linear-gradient(90deg, #5a1010, #a02020); }
+  .xp-fill  { background: linear-gradient(90deg, #1a3a4a, #2a6a8a); }
+  .shld-fill { background: linear-gradient(90deg, #1a2a4a, #3060a0); }
+
+  .p-weapon-label {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  /* Center HUD */
+  .center-hud {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    position: relative;
+  }
+
+  .wave-label {
+    font-family: 'UnifrakturMaguntia', cursive;
+    font-size: 26px;
+    color: var(--torch-bright);
+    text-shadow: 0 0 18px var(--torch-amber);
+    letter-spacing: 3px;
+  }
+
+  .timer-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+  }
+
+  .gold-label {
+    font-family: 'Special Elite', serif;
+    font-size: 15px;
+    color: #b08820;
+    text-shadow: 0 0 8px #604000;
+    letter-spacing: 1px;
+  }
+
+  .enemy-count {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  /* ─── Overlays ─── */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    background: radial-gradient(ellipse at center, rgba(10,8,18,0.97) 60%, rgba(30,15,5,0.99) 100%);
+  }
+
+  #overlay h1 {
+    font-family: 'UnifrakturMaguntia', cursive;
+    font-size: 88px;
+    color: var(--torch-bright);
+    text-shadow: 0 0 40px var(--torch-amber), 0 0 80px rgba(100,50,0,0.5);
+    letter-spacing: 8px;
+    margin-bottom: 4px;
+    animation: flickerTitle 4s infinite;
+  }
+
+  @keyframes flickerTitle {
+    0%,95%,100% { opacity:1; }
+    96% { opacity:0.85; }
+    97% { opacity:1; }
+    98% { opacity:0.9; }
+  }
+
+  .sub-title {
+    font-family: 'Special Elite', serif;
+    font-size: 14px;
+    color: var(--text-dim);
+    letter-spacing: 6px;
+    margin-bottom: 40px;
+    text-transform: uppercase;
+  }
+
+  .btn {
+    font-family: 'Special Elite', serif;
+    font-size: 18px;
+    letter-spacing: 3px;
+    padding: 10px 36px;
+    border: 1px solid var(--cave-accent);
+    background: rgba(30, 20, 10, 0.9);
+    color: var(--bone-white);
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin: 5px;
+    pointer-events: all;
+    text-transform: uppercase;
+    box-shadow: 0 0 10px rgba(0,0,0,0.6);
+  }
+  .btn:hover {
+    background: rgba(100, 60, 20, 0.5);
+    border-color: var(--torch-bright);
+    color: var(--torch-bright);
+    box-shadow: 0 0 20px rgba(200,115,42,0.3);
+    transform: translateY(-1px);
+  }
+  .btn.secondary {
+    border-color: #3a5030;
+    color: #7aaa50;
+  }
+  .btn.secondary:hover {
+    background: rgba(30,60,20,0.5);
+    border-color: #7aaa50;
+    box-shadow: 0 0 20px rgba(80,160,40,0.3);
+    color: #aadd80;
+  }
+
+  .controls-info {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 28px;
+    text-align: center;
+    line-height: 2.2;
+    border-top: 1px solid #2a1a0a;
+    padding-top: 16px;
+  }
+  .controls-info .key {
+    color: var(--torch-amber);
+    border: 1px solid #3a2a10;
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: rgba(30,20,5,0.7);
+  }
+
+  /* ─── Kill Feed ─── */
+  #killFeed {
+    position: fixed;
+    top: 80px;
+    right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .kill-entry {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-align: right;
+    animation: killFadeOut 2.5s forwards;
+    letter-spacing: 1px;
+  }
+  @keyframes killFadeOut {
+    0%   { opacity:1; transform:translateX(0); }
+    70%  { opacity:1; }
+    100% { opacity:0; transform:translateX(20px); }
+  }
+
+  /* ─── Wave Announce ─── */
+  #waveAnnounce {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'UnifrakturMaguntia', cursive;
+    font-size: 72px;
+    color: var(--torch-bright);
+    text-shadow: 0 0 50px var(--torch-amber), 0 0 100px rgba(100,50,0,0.4);
+    letter-spacing: 6px;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  #waveAnnounce.show { opacity: 1; }
+
+  /* ─── Shop Overlay ─── */
+  #shopOverlay {
+    position: fixed;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    background: radial-gradient(ellipse at center, rgba(8,6,12,0.96) 60%, rgba(20,10,5,0.99) 100%);
+  }
+
+  #shopOverlay h2 {
+    font-family: 'UnifrakturMaguntia', cursive;
+    font-size: 52px;
+    color: var(--torch-bright);
+    text-shadow: 0 0 30px var(--torch-amber);
+    letter-spacing: 5px;
+    margin-bottom: 4px;
+  }
+
+  .shop-subtitle {
+    font-family: 'Special Elite', serif;
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 4px;
+    margin-bottom: 6px;
+  }
+
+  .shop-gold {
+    font-family: 'Special Elite', serif;
+    font-size: 18px;
+    color: #b08820;
+    margin-bottom: 20px;
+    letter-spacing: 2px;
+  }
+
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 170px);
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .shop-item {
+    background: rgba(12, 10, 18, 0.92);
+    border: 1px solid #2a2030;
+    border-radius: 3px;
+    padding: 12px 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.18s;
+    pointer-events: all;
+  }
+  .shop-item:hover {
+    border-color: var(--cave-accent);
+    background: rgba(30, 20, 10, 0.95);
+    box-shadow: 0 0 14px rgba(100,60,20,0.3);
+    transform: translateY(-2px);
+  }
+  .shop-item .s-icon  { font-size: 28px; margin-bottom: 5px; }
+  .shop-item .s-name  { font-family:'Special Elite',serif; font-size:13px; color:var(--bone-white); letter-spacing:1px; }
+  .shop-item .s-desc  { font-size:9px; color:var(--text-dim); margin:4px 0; line-height:1.5; }
+  .shop-item .s-cost  { font-family:'Share Tech Mono',monospace; font-size:12px; color:#a08020; }
+  .shop-item .s-level { font-size:9px; color:#4a4030; margin-top:3px; }
+  .shop-item.maxed    { opacity:0.4; cursor:not-allowed; }
+  .shop-item.cant-afford { opacity:0.55; }
+
+  /* ─── Stat rows in game over ─── */
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 30px;
+    font-size: 13px;
+    color: var(--text-dim);
+    padding: 3px 0;
+    border-bottom: 1px solid #1a1020;
+  }
+  .stat-row span { color: var(--bone-white); }
+</style>
+</head>
+<body>
+<audio id="gunSound" src="gunshot.mp3" loop autoplay></audio>s
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="ui">
+  <div id="hud" style="display:none">
+    <div class="hud-panel player-hud">
+      <div class="p-name p1-name">&#x2694; Delver I</div>
+      <div class="bar-wrap">
+        <span class="bar-label">HP</span>
+        <div class="bar"><div class="bar-fill hp-fill" id="p1hp"></div></div>
+        <span id="p1hpNum" style="font-size:10px;width:52px"></span>
+      </div>
+      <div class="bar-wrap">
+        <span class="bar-label">XP</span>
+        <div class="bar"><div class="bar-fill xp-fill" id="p1xp"></div></div>
+        <span id="p1lvl" style="font-size:10px;width:36px"></span>
+      </div>
+      <div class="bar-wrap" id="p1shieldWrap" style="display:none">
+        <span class="bar-label">SH</span>
+        <div class="bar"><div class="bar-fill shld-fill" id="p1shld"></div></div>
+      </div>
+      <div class="p-weapon-label" id="p1weapon"></div>
+    </div>
+
+    <div class="hud-panel center-hud">
+      <div class="wave-label" id="waveLabel">Depth 1</div>
+      <div class="timer-label" id="timerLabel">00:00</div>
+      <div class="gold-label" id="goldLabel">&#x2B21; 0 shards</div>
+      <div class="enemy-count" id="enemyCount"></div>
+    </div>
+
+    <div class="hud-panel player-hud" id="p2hudPanel">
+      <div class="p-name p2-name">&#x2694; Delver II</div>
+      <div class="bar-wrap">
+        <span class="bar-label">HP</span>
+        <div class="bar"><div class="bar-fill hp-fill" id="p2hp"></div></div>
+        <span id="p2hpNum" style="font-size:10px;width:52px"></span>
+      </div>
+      <div class="bar-wrap">
+        <span class="bar-label">XP</span>
+        <div class="bar"><div class="bar-fill xp-fill" id="p2xp"></div></div>
+        <span id="p2lvl" style="font-size:10px;width:36px"></span>
+      </div>
+      <div class="bar-wrap" id="p2shieldWrap" style="display:none">
+        <span class="bar-label">SH</span>
+        <div class="bar"><div class="bar-fill shld-fill" id="p2shld"></div></div>
+      </div>
+      <div class="p-weapon-label" id="p2weapon"></div>
+    </div>
+  </div>
+</div>
+
+<div id="killFeed"></div>
+<div id="waveAnnounce"></div>
+
+<!-- Main menu / game over overlay -->
+<div id="overlay">
+  <h1>DEPTHS</h1>
+  <div class="sub-title">Survive · Descend · Endure</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+    <button class="btn" onclick="startGame(1)">Solo Descent</button>
+    <button class="btn secondary" onclick="startGame(2)">Co-op Descent</button>
+  </div>
+  <div class="controls-info">
+    <span style="color:var(--torch-amber)">DELVER I</span> &nbsp;
+    <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> move
+    &nbsp;|&nbsp; auto-aims &amp; fires<br>
+    <span style="color:#7aaa50">DELVER II</span> &nbsp;
+    <span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span> move
+    &nbsp;|&nbsp; auto-aims &amp; fires<br>
+    Collect <span style="color:#b08820">&#x2B21; Shards</span> ·
+    Grab <span style="color:#8a2020">&#x2665; Bandages</span> ·
+    Visit <span style="color:var(--torch-amber)">Cache</span> between depths
+  </div>
+</div>
+
+<!-- Shop / cache overlay -->
+<div id="shopOverlay">
+  <h2>&#x2693; Supply Cache</h2>
+  <div class="shop-subtitle">— spend shards before descending —</div>
+  <div class="shop-gold" id="shopGold">&#x2B21; 0 shards</div>
+  <div class="shop-grid" id="shopGrid"></div>
+  <div style="display:flex;gap:12px">
+    <button class="btn" onclick="closeShop()" style="pointer-events:all">&#x25BC; Descend Deeper</button>
+  </div>
+</div>
+
+<script>
+/* ====================================================================
+   DEPTHS — Underground Cave Zombie Survival
+   ====================================================================
+   Architecture:
+     G            — global mutable game state (reset on each new game)
+     makePlayer() — factory for player objects
+     WEAPONS      — weapon definitions (stats, visuals)
+     ENEMY_TYPES  — enemy base stats
+     spawnEnemy() — creates a scaled enemy for the current wave
+     update()     — per-frame game logic (movement, collisions, XP...)
+     draw()       — canvas rendering (background, entities, HUD glow)
+     loop()       — requestAnimationFrame main loop
+   ==================================================================== */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+/* ── Resize canvas to fill window ── */
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+/* ────────────────────────────────────────────────────────────────────
+   CONSTANTS
+   ──────────────────────────────────────────────────────────────────── */
+const ARENA_PAD = 48; // pixels of border around the playfield
+
+function getArena() {
+  return {
+    x: ARENA_PAD,
+    y: ARENA_PAD,
+    w: canvas.width  - ARENA_PAD * 2,
+    h: canvas.height - ARENA_PAD * 2,
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   WEAPONS  (id → stats)
+   rate = milliseconds between shots
+   spread = angular spread in radians (per bullet offset)
+   bullets = pellets per shot
+   explosive = AOE detonation on hit
+   ──────────────────────────────────────────────────────────────────── */
+const WEAPONS = {
+  flintlock: { name:'Flintlock',    icon:'🔫', dmg:14,  rate:450,  speed:7,  spread:0,    bullets:1, color:'#d4a060', explosive:false },
+  blunderbuss:{ name:'Blunderbuss', icon:'💥', dmg:20,  rate:750,  speed:6,  spread:0.38, bullets:5, color:'#c06030', explosive:false },
+  carbine:   { name:'Carbine',      icon:'🎯', dmg:38,  rate:650,  speed:13, spread:0,    bullets:1, color:'#80c0c0', explosive:false },
+  repeater:  { name:'Repeater',     icon:'🔥', dmg:9,   rate:140,  speed:9,  spread:0.08, bullets:1, color:'#d07020', explosive:false },
+  grenadelauncher:{ name:'Grenade', icon:'💣', dmg:65,  rate:1200, speed:5,  spread:0,    bullets:1, color:'#608030', explosive:true  },
+  ethergun:  { name:'Ether Cannon', icon:'⚡', dmg:28,  rate:85,   speed:14, spread:0.02, bullets:1, color:'#60a0d0', explosive:false },
+};
+
+/* ────────────────────────────────────────────────────────────────────
+   PLAYER FACTORY
+   ──────────────────────────────────────────────────────────────────── */
+function makePlayer(id, x, y) {
+  return {
+    id,
+    x, y,
+    size: 13,
+    hp: 100, maxHp: 100,
+    xp: 0, xpNext: 100, level: 1,
+    speed: 9,
+    weapon: 'flintlock',
+    lastShot: 0,
+    alive: true,
+    // visual tints
+    bodyColor: id === 1 ? '#8a6830' : '#507040',
+    lightColor: id === 1 ? '#d4a060' : '#80c080',
+    // upgrade counters (each +1 applies a stacking multiplier in update)
+    upgrades: { dmg:0, speed:0, hp:0, rate:0, shield:false },
+    shield: 0, maxShield: 50,
+    kills: 0,
+    iframes: 0, // invincibility frames after taking damage
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   ENEMY TYPE DEFINITIONS
+   Base stats before wave-scaling
+   ──────────────────────────────────────────────────────────────────── */
+const ENEMY_TYPES = {
+  shambler:  { name:'Shambler',   hp:40,  spd:1.0, dmg:8,  size:12, color:'#3d4a2d', xp:10,  gold:3,  pts:10  },
+  crawler:   { name:'Crawler',    hp:28,  spd:2.3, dmg:5,  size:9,  color:'#4a3a1a', xp:15,  gold:4,  pts:15  },
+  hulk:      { name:'Hulk',       hp:160, spd:0.65,dmg:22, size:22, color:'#3a2a1a', xp:30,  gold:10, pts:30  },
+  spitter:   { name:'Spitter',    hp:45,  spd:0.85,dmg:7,  size:12, color:'#2a4a1a', xp:25,  gold:8,  pts:25  },
+  corruptor: { name:'Corruptor',  hp:38,  spd:1.4, dmg:45, size:14, color:'#4a3000', xp:20,  gold:6,  pts:20  },
+  beast:     { name:'Cave Beast', hp:900, spd:0.55,dmg:32, size:42, color:'#3a1010', xp:220, gold:90, pts:220 },
+};
+
+/* Spawn one non-boss enemy for the given wave (scaled stats) */
+function spawnEnemy(wave) {
+  const a = getArena();
+
+  // Build pool based on current wave depth
+  let pool = ['shambler'];
+  if (wave >= 2) pool.push('crawler');
+  if (wave >= 3) pool.push('hulk');
+  if (wave >= 4) pool.push('spitter');
+  if (wave >= 5) pool.push('corruptor');
+
+  const type = pool[Math.floor(Math.random() * pool.length)];
+  const def  = ENEMY_TYPES[type];
+
+  // Spawn just off one of the four arena edges
+  let ex, ey;
+  const edge = Math.floor(Math.random() * 4);
+  if      (edge === 0) { ex = a.x + Math.random() * a.w; ey = a.y - 24; }
+  else if (edge === 1) { ex = a.x + a.w + 24;            ey = a.y + Math.random() * a.h; }
+  else if (edge === 2) { ex = a.x + Math.random() * a.w; ey = a.y + a.h + 24; }
+  else                  { ex = a.x - 24;                  ey = a.y + Math.random() * a.h; }
+
+  // Wave-based stat scaling
+  const hpScale  = 1 + (wave - 1) * 0.18;
+  const dmgScale = 1 + (wave - 1) * 0.12;
+  const spdScale = 1 + (wave - 1) * 0.05;
+
+  return {
+    type,
+    x: ex, y: ey,
+    hp: def.hp * hpScale,
+    maxHp: def.hp * hpScale,
+    spd: def.spd * spdScale,
+    dmg: def.dmg * dmgScale,
+    size: def.size,
+    color: def.color,
+    xp: def.xp,
+    gold: def.gold,
+    alive: true,
+    lastShot: 0,
+    animOffset: Math.random() * Math.PI * 2,
+    vx: 0, vy: 0, // knockback velocity
+  };
+}
+
+/* Spawn a boss enemy (one per boss wave, centred at top) */
+function spawnBoss(wave) {
+  const a   = getArena();
+  const def = ENEMY_TYPES.beast;
+  const sc  = 1 + (wave - 1) * 0.3;
+  return {
+    type: 'beast',
+    x: a.x + a.w / 2, y: a.y - 70,
+    hp: def.hp * sc, maxHp: def.hp * sc,
+    spd: def.spd,
+    dmg: def.dmg * sc,
+    size: def.size + wave * 3,
+    color: '#5a0808',
+    xp: def.xp * sc,  gold: def.gold * sc,
+    alive: true, lastShot: 0,
+    animOffset: 0,    vx: 0, vy: 0,
+  };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   PARTICLES  (short-lived visual effects)
+   ──────────────────────────────────────────────────────────────────── */
+function makeParticle(x, y, color, vx, vy, life = 40, size = 3) {
+  return { x, y, color, vx, vy, life, maxLife: life, size };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   PICKUP FACTORY
+   type: 'gold' | 'medkit' | 'weapon' | 'xp'
+   ──────────────────────────────────────────────────────────────────── */
+function makePickup(x, y, type) {
+  return { x, y, type, life: 320, r: 0, collected: false };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   GLOBAL GAME STATE  (G)
+   Reset entirely on each new game via startGame()
+   ──────────────────────────────────────────────────────────────────── */
+let G          = null;
+let animId     = null;
+let gameRunning = false;
+
+/* ── Start a new game with 1 or 2 players ── */
+function startGame(numPlayers) {
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('hud').style.display     = 'flex';
+
+  const a  = getArena();
+  const cx = a.x + a.w / 2;
+  const cy = a.y + a.h / 2;
+
+  G = {
+    numPlayers,
+    players: numPlayers === 1
+      ? [makePlayer(1, cx, cy)]
+      : [makePlayer(1, cx - 60, cy), makePlayer(2, cx + 60, cy)],
+    enemies:       [],
+    bullets:       [],   // player bullets
+    eBullets:      [],   // enemy projectiles
+    particles:     [],
+    pickups:       [],
+    gold:          0,
+    wave:          1,
+    waveActive:    false,
+    spawnQueue:    0,    // enemies still to be spawned this wave
+    spawnTimer:    0,    // ticks between spawns
+    totalKills:    0,
+    elapsed:       0,    // seconds, accumulated at 1/60 per frame
+    keys:          {},
+    gameOver:      false,
+    shopOpen:      false,
+    score:         0,
+    floatingTexts: [],
+    // pre-generated cave geometry for drawing
+    rocks:         generateRocks(),
+    stalactites:   generateStalactites(),
+    torches:       generateTorches(),
+  };
+
+  document.getElementById('p2hudPanel').style.display =
+    numPlayers === 1 ? 'none' : 'flex';
+
+  startWave();
+
+  gameRunning = true;
+  if (animId) cancelAnimationFrame(animId);
+  loop();
+}
+
+/* ── Kick off a new wave, announce it, queue up enemy spawns ── */
+function startWave() {
+  const waveNum = G.wave;
+  const baseCount = 5 + waveNum * 3;
+  G.spawnQueue   = baseCount + Math.floor(Math.random() * 4);
+  G.waveActive   = true;
+  G.spawnTimer   = 0;
+
+  // Boss wave every 5th depth
+  if (waveNum % 5 === 0) {
+    G.enemies.push(spawnBoss(waveNum));
+  }
+
+  // Wave announcement banner
+  const el = document.getElementById('waveAnnounce');
+  el.textContent = waveNum % 5 === 0
+    ? `⚠ Beast — Depth ${waveNum}`
+    : `Depth ${waveNum}`;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   INPUT
+   ──────────────────────────────────────────────────────────────────── */
+window.addEventListener('keydown', e => { if (G) G.keys[e.code] = true;  });
+window.addEventListener('keyup',   e => { if (G) G.keys[e.code] = false; });
+
+/* Returns {dx, dy} movement intent for a player */
+function getInput(pid) {
+  if (!G || !G.keys) return { dx: 0, dy: 0 };
+  let dx = 0, dy = 0;
+  if (pid === 1) {
+    if (G.keys['KeyW']) dy = -1;
+    if (G.keys['KeyS']) dy =  1;
+    if (G.keys['KeyA']) dx = -1;
+    if (G.keys['KeyD']) dx =  1;
+  } else {
+    if (G.keys['ArrowUp'])    dy = -1;
+    if (G.keys['ArrowDown'])  dy =  1;
+    if (G.keys['ArrowLeft'])  dx = -1;
+    if (G.keys['ArrowRight']) dx =  1;
+  }
+  return { dx, dy };
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   SHOOTING — players auto-target the nearest alive enemy
+   ──────────────────────────────────────────────────────────────────── */
+function playerShoot(p, now) {
+  if (!p.alive) return;
+
+  const w         = WEAPONS[p.weapon];
+  const rateBonus = 1 - p.upgrades.rate * 0.12;          // each upgrade = -12% cooldown
+  if (now - p.lastShot < w.rate * rateBonus) return;      // still on cooldown
+
+  // Find nearest alive enemy
+  let nearest = null, nearDist = Infinity;
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < nearDist) { nearDist = d; nearest = e; }
+  }
+  if (!nearest) return; // nothing to shoot at
+
+  p.lastShot = now;
+  const ang    = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+  const dmgMul = 1 + p.upgrades.dmg * 0.2;
+
+  // Multi-pellet weapons spread evenly around the aim angle
+  for (let i = 0; i < w.bullets; i++) {
+    const spreadOffset = (i - (w.bullets - 1) / 2) * w.spread;
+    const a = ang + spreadOffset + (Math.random() - 0.5) * w.spread * 0.5;
+    G.bullets.push({
+      x: p.x, y: p.y,
+      vx: Math.cos(a) * w.speed,
+      vy: Math.sin(a) * w.speed,
+      dmg: w.dmg * dmgMul,
+      color: w.color,
+      owner: p.id,
+      explosive: w.explosive,
+      life: 90,
+    });
+  }
+}
+
+/* Enemy projectile fire (spitters and beasts only) */
+function enemyShoot(e, now) {
+  if (e.type !== 'spitter' && e.type !== 'beast') return;
+  const rate = e.type === 'beast' ? 580 : 1300;
+  if (now - e.lastShot < rate) return;
+  e.lastShot = now;
+
+  // Target nearest player
+  let tp = null, td = Infinity;
+  for (const p of G.players) {
+    if (!p.alive) continue;
+    const d = Math.hypot(p.x - e.x, p.y - e.y);
+    if (d < td) { td = d; tp = p; }
+  }
+  if (!tp) return;
+
+  const ang   = Math.atan2(tp.y - e.y, tp.x - e.x);
+  const count = e.type === 'beast' ? 3 : 1;
+  for (let i = 0; i < count; i++) {
+    const a = ang + (i - (count - 1) / 2) * 0.22;
+    G.eBullets.push({
+      x: e.x, y: e.y,
+      vx: Math.cos(a) * 4,
+      vy: Math.sin(a) * 4,
+      dmg: e.dmg * 0.38,
+      color: '#60a030',
+      life: 85,
+    });
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   UPDATE — called every frame, handles all game logic
+   ──────────────────────────────────────────────────────────────────── */
+function update(now) {
+  if (!G || G.shopOpen || G.gameOver) return;
+
+  const a = getArena();
+  G.elapsed += 1 / 60;
+
+  /* ── Spawn queue: trickle enemies in over time ── */
+  if (G.waveActive && G.spawnQueue > 0) {
+    G.spawnTimer++;
+    const spawnRate = Math.max(18, 60 - G.wave * 3); // faster spawns at higher waves
+    if (G.spawnTimer >= spawnRate) {
+      G.spawnTimer = 0;
+      G.enemies.push(spawnEnemy(G.wave));
+      G.spawnQueue--;
+    }
+  }
+
+  /* ── Wave completion check: open shop when arena is clear ── */
+  if (G.waveActive && G.spawnQueue === 0 && G.enemies.every(e => !e.alive)) {
+    G.waveActive = false;
+    openShop();
+  }
+
+  /* ── Player movement & shooting ── */
+  for (const p of G.players) {
+    if (!p.alive) continue;
+
+    const { dx, dy } = getInput(p.id);
+    const spd = p.speed * (1 + p.upgrades.speed * 0.15);
+    const len = Math.hypot(dx, dy) || 1;
+
+    p.x += (dx / len) * spd;
+    p.y += (dy / len) * spd;
+
+    // Keep player inside arena bounds
+    p.x = Math.max(a.x + p.size, Math.min(a.x + a.w - p.size, p.x));
+    p.y = Math.max(a.y + p.size, Math.min(a.y + a.h - p.size, p.y));
+
+    playerShoot(p, now);
+
+    if (p.iframes > 0) p.iframes--;
+  }
+
+  /* ── Player bullets ── */
+  for (const b of G.bullets) {
+    b.x += b.vx; b.y += b.vy;
+    b.life--;
+    if (b.life <= 0) continue;
+
+    for (const e of G.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.x - b.x, e.y - b.y) < e.size + 4) {
+        const p   = G.players.find(p => p.id === b.owner);
+        const dmg = b.dmg * (p ? 1 + p.upgrades.dmg * 0.2 : 1);
+        e.hp -= dmg;
+
+        // Knockback impulse on enemy
+        const kAng = Math.atan2(e.y - b.y, e.x - b.x);
+        e.vx += Math.cos(kAng) * 2.2;
+        e.vy += Math.sin(kAng) * 2.2;
+
+        // Hit spark particles
+        for (let i = 0; i < 5; i++) {
+          G.particles.push(makeParticle(b.x, b.y, b.color,
+            (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 18));
+        }
+
+        if (b.explosive) explosion(b.x, b.y, 85);
+        b.life = 0; // consume bullet
+        break;
+      }
+    }
+  }
+  G.bullets = G.bullets.filter(b => b.life > 0);
+
+  /* ── Enemy projectiles ── */
+  for (const b of G.eBullets) {
+    b.x += b.vx; b.y += b.vy;
+    b.life--;
+    if (b.life <= 0) continue;
+    for (const p of G.players) {
+      if (!p.alive || p.iframes > 0) continue;
+      if (Math.hypot(p.x - b.x, p.y - b.y) < p.size + 4) {
+        damagePlayer(p, b.dmg);
+        b.life = 0;
+        break;
+      }
+    }
+  }
+  G.eBullets = G.eBullets.filter(b => b.life > 0);
+
+  /* ── Enemy AI: move toward nearest player, melee on contact ── */
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+
+    // Decay knockback
+    e.vx *= 0.84; e.vy *= 0.84;
+
+    // Find nearest living player
+    let tp = null, td = Infinity;
+    for (const p of G.players) {
+      if (!p.alive) continue;
+      const d = Math.hypot(p.x - e.x, p.y - e.y);
+      if (d < td) { td = d; tp = p; }
+    }
+
+    if (tp) {
+      const ang = Math.atan2(tp.y - e.y, tp.x - e.x);
+      e.x += Math.cos(ang) * e.spd + e.vx;
+      e.y += Math.sin(ang) * e.spd + e.vy;
+
+      // Keep enemies near the arena (allows slight overshoot for edge spawns)
+      e.x = Math.max(a.x - 70, Math.min(a.x + a.w + 70, e.x));
+      e.y = Math.max(a.y - 70, Math.min(a.y + a.h + 70, e.y));
+
+      // Melee contact damage
+      if (Math.hypot(tp.x - e.x, tp.y - e.y) < e.size + tp.size && tp.iframes === 0) {
+        const contactDmg = e.type === 'corruptor' ? e.dmg : e.dmg * 0.06;
+        damagePlayer(tp, contactDmg);
+        if (e.type === 'corruptor') {
+          // Corruptors explode on contact
+          explosion(e.x, e.y, 62);
+          killEnemy(e, null);
+          continue;
+        }
+        tp.iframes = 22;
+      }
+    }
+
+    enemyShoot(e, now);
+
+    if (e.hp <= 0) killEnemy(e, G.players[0]);
+  }
+
+  /* ── Pickups: auto-collect on proximity ── */
+  for (const pk of G.pickups) {
+    if (pk.collected) continue;
+    pk.life--;
+    pk.r += 0.04; // slow spin
+    if (pk.life <= 0) { pk.collected = true; continue; }
+
+    for (const p of G.players) {
+      if (!p.alive) continue;
+      if (Math.hypot(p.x - pk.x, p.y - pk.y) < 22) {
+        collectPickup(pk, p);
+        pk.collected = true;
+        break;
+      }
+    }
+  }
+  G.pickups = G.pickups.filter(pk => !pk.collected && pk.life > 0);
+
+  /* ── Particles: move, fade, prune ── */
+  for (const pt of G.particles) {
+    pt.x += pt.vx; pt.y += pt.vy;
+    pt.vx *= 0.88; pt.vy *= 0.88;
+    pt.life--;
+  }
+  G.particles = G.particles.filter(pt => pt.life > 0);
+
+  /* ── Floating damage/reward texts ── */
+  for (const ft of G.floatingTexts) {
+    ft.y   -= 0.75;
+    ft.life--;
+    ft.alpha = ft.life / ft.maxLife;
+  }
+  G.floatingTexts = G.floatingTexts.filter(ft => ft.life > 0);
+
+  /* ── Game over check ── */
+  if (G.players.every(p => !p.alive)) {
+    G.gameOver = true;
+    setTimeout(showGameOver, 600);
+  }
+
+  updateHUD();
+}
+
+/* Apply a pickup effect to a player */
+function collectPickup(pk, p) {
+  if (pk.type === 'gold') {
+    G.gold += pk.val;
+    addFloat(pk.x, pk.y, `+${pk.val} ◆`, '#b08820');
+  } else if (pk.type === 'medkit') {
+    const heal = Math.min(p.maxHp - p.hp, 30);
+    p.hp += heal;
+    addFloat(pk.x, pk.y, `+${Math.round(heal)} HP`, '#c05050');
+  } else if (pk.type === 'weapon') {
+    p.weapon = pk.wep;
+    addFloat(pk.x, pk.y, WEAPONS[pk.wep].name, '#d0c080');
+  } else if (pk.type === 'xp') {
+    giveXP(p, pk.val);
+  }
+}
+
+/* Kill an enemy: award kills/score, spawn drops, particles, kill feed */
+function killEnemy(e, killer) {
+  e.alive = false;
+  G.totalKills++;
+  if (killer) killer.kills++;
+  G.score += (ENEMY_TYPES[e.type] || ENEMY_TYPES.shambler).pts;
+
+  // Gold shard drop (scales slightly with wave depth)
+  const gAmt = Math.ceil((e.gold || 3) * (1 + G.wave * 0.05));
+  G.pickups.push({
+    ...makePickup(e.x + (Math.random() - 0.5) * 18, e.y + (Math.random() - 0.5) * 18, 'gold'),
+    val: gAmt,
+  });
+
+  // Small medkit drop chance
+  if (Math.random() < 0.09) {
+    G.pickups.push({ ...makePickup(e.x, e.y, 'medkit') });
+  }
+
+  // XP crystal
+  G.pickups.push({ ...makePickup(e.x, e.y, 'xp'), val: e.xp || 10 });
+
+  // Rare weapon blueprint drop
+  if (Math.random() < 0.04 && e.type !== 'shambler') {
+    const weps = Object.keys(WEAPONS).filter(w => w !== 'flintlock');
+    const wep  = weps[Math.floor(Math.random() * weps.length)];
+    G.pickups.push({ ...makePickup(e.x, e.y, 'weapon'), wep });
+  }
+
+  // Blood/gore particles
+  for (let i = 0; i < 14; i++) {
+    G.particles.push(makeParticle(
+      e.x, e.y, i % 2 === 0 ? '#601010' : '#401010',
+      (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, 32, 4
+    ));
+  }
+
+  addKillFeed(e.type);
+}
+
+/* AOE explosion from launcher/corruptor */
+function explosion(x, y, r) {
+  // Visual — fire particles
+  for (let i = 0; i < 22; i++) {
+    G.particles.push(makeParticle(
+      x, y, i % 2 === 0 ? '#c06010' : '#804000',
+      (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, 42, 5
+    ));
+  }
+  // Damage enemies in radius
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d < r) e.hp -= 65 * (1 - d / r);
+  }
+  // Friendly-fire damage to players (minor)
+  for (const p of G.players) {
+    if (!p.alive || p.iframes > 0) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < r) damagePlayer(p, 28 * (1 - d / r));
+  }
+}
+
+/* Apply damage to a player, absorbing shield first */
+function damagePlayer(p, dmg) {
+  // Energy shield absorbs first
+  if (p.upgrades.shield && p.shield > 0) {
+    const absorbed = Math.min(p.shield, dmg);
+    p.shield -= absorbed;
+    dmg      -= absorbed;
+  }
+  if (dmg <= 0) return;
+
+  p.hp = Math.max(0, p.hp - dmg);
+  if (p.hp <= 0) p.alive = false;
+
+  // Blood splatter
+  for (let i = 0; i < 7; i++) {
+    G.particles.push(makeParticle(
+      p.x, p.y, '#801010',
+      (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, 22, 3
+    ));
+  }
+}
+
+/* Award XP to a player, handle level-up */
+function giveXP(p, amt) {
+  p.xp += amt;
+  while (p.xp >= p.xpNext) {
+    p.xp     -= p.xpNext;
+    p.level++;
+    p.xpNext  = Math.round(p.xpNext * 1.45);
+    p.hp      = Math.min(p.maxHp, p.hp + 20); // partial heal on level
+    addFloat(p.x, p.y, `Level ${p.level}!`, '#8090c0');
+  }
+}
+
+/* Spawn a floating text label (damage numbers, item pickups, etc.) */
+function addFloat(x, y, txt, color = '#b0a080') {
+  G.floatingTexts.push({ x, y, txt, color, life: 65, maxLife: 65, alpha: 1 });
+}
+
+/* Append an entry to the kill feed in the top-right */
+function addKillFeed(type) {
+  const feed = document.getElementById('killFeed');
+  const div  = document.createElement('div');
+  div.className = 'kill-entry';
+  const labels = {
+    shambler: '— shambler felled',
+    crawler:  '— crawler slain',
+    hulk:     '— hulk crushed',
+    spitter:  '— spitter silenced',
+    corruptor:'— corruptor detonated',
+    beast:    '— BEAST SLAIN',
+  };
+  div.textContent = labels[type] || '— creature slain';
+  if (type === 'beast') div.style.color = '#c05030';
+  feed.appendChild(div);
+  setTimeout(() => div.remove(), 2600);
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   PRE-GENERATED CAVE GEOMETRY
+   These arrays are built once per game and reused each draw call
+   ──────────────────────────────────────────────────────────────────── */
+function generateRocks() {
+  const rocks = [];
+  for (let i = 0; i < 55; i++) {
+    rocks.push({
+      x: Math.random() * 3000 - 500,
+      y: Math.random() * 2000 - 300,
+      rx: 18 + Math.random() * 60,
+      ry: 10 + Math.random() * 35,
+      rot: Math.random() * Math.PI,
+      color: `hsl(${220 + Math.random() * 30}, ${8 + Math.random() * 10}%, ${6 + Math.random() * 6}%)`,
+    });
+  }
+  return rocks;
+}
+
+function generateStalactites() {
+  const st = [];
+  for (let i = 0; i < 28; i++) {
+    st.push({
+      x: 60 + Math.random() * 4000,
+      len: 18 + Math.random() * 55,
+      width: 4 + Math.random() * 14,
+      drip: Math.random() > 0.6, // shows a drip particle
+      dripT: Math.random() * Math.PI * 2,
+    });
+  }
+  return st;
+}
+
+function generateTorches() {
+  const a = getArena();
+  return [
+    { x: a.x + 20,      y: a.y + 20 },
+    { x: a.x + a.w - 20, y: a.y + 20 },
+    { x: a.x + 20,      y: a.y + a.h - 20 },
+    { x: a.x + a.w - 20, y: a.y + a.h - 20 },
+    { x: a.x + a.w / 2, y: a.y + 20 },
+    { x: a.x + a.w / 2, y: a.y + a.h - 20 },
+  ];
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   DRAW — full scene render each frame
+   ──────────────────────────────────────────────────────────────────── */
+function draw(now) {
+  const a = getArena();
+
+  /* === Background === */
+  ctx.fillStyle = '#04030a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  /* === Cave rock texture: irregular dark ellipses === */
+  ctx.save();
+  for (const r of G.rocks) {
+    ctx.save();
+    ctx.translate(r.x % canvas.width, r.y % canvas.height);
+    ctx.rotate(r.rot);
+    ctx.fillStyle = r.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r.rx, r.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  /* === Subtle grid (slightly visible stone cracks) === */
+  ctx.save();
+  ctx.strokeStyle = 'rgba(60, 50, 80, 0.08)';
+  ctx.lineWidth = 1;
+  const gs = 38;
+  for (let x = a.x; x < a.x + a.w; x += gs) {
+    ctx.beginPath(); ctx.moveTo(x, a.y); ctx.lineTo(x, a.y + a.h); ctx.stroke();
+  }
+  for (let y = a.y; y < a.y + a.h; y += gs) {
+    ctx.beginPath(); ctx.moveTo(a.x, y); ctx.lineTo(a.x + a.w, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  /* === Stalactites (top of arena) === */
+  ctx.save();
+  for (const st of G.stalactites) {
+    const sx = (st.x % (a.w - 40)) + a.x + 20;
+    ctx.fillStyle = '#1a1628';
+    ctx.beginPath();
+    ctx.moveTo(sx - st.width / 2, a.y);
+    ctx.lineTo(sx + st.width / 2, a.y);
+    ctx.lineTo(sx, a.y + st.len);
+    ctx.closePath();
+    ctx.fill();
+
+    // Drip animation
+    if (st.drip) {
+      const dp = ((now / 1400 + st.dripT) % 1);
+      ctx.fillStyle = 'rgba(60, 120, 80, 0.5)';
+      ctx.beginPath();
+      ctx.arc(sx, a.y + st.len + dp * 30, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  /* === Torch light pools (radial gradient halos) === */
+  for (const t of G.torches) {
+    const flicker = 1 + Math.sin(now / 200 + t.x) * 0.08;
+    const radius  = 110 * flicker;
+    const grad    = ctx.createRadialGradient(t.x, t.y, 2, t.x, t.y, radius);
+    grad.addColorStop(0,   'rgba(180, 90, 20, 0.22)');
+    grad.addColorStop(0.5, 'rgba(100, 50, 10, 0.10)');
+    grad.addColorStop(1,   'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* === Arena border (rough stone wall) === */
+  ctx.save();
+  ctx.strokeStyle = '#3a2a18';
+  ctx.lineWidth   = 4;
+  ctx.strokeRect(a.x, a.y, a.w, a.h);
+  // Inner glow edge
+  ctx.strokeStyle = 'rgba(160, 80, 20, 0.15)';
+  ctx.lineWidth   = 2;
+  ctx.strokeRect(a.x + 2, a.y + 2, a.w - 4, a.h - 4);
+  ctx.restore();
+
+  /* === Torch flame icons === */
+  ctx.save();
+  ctx.font = '14px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const t of G.torches) {
+    const flicker = Math.sin(now / 150 + t.y) * 2;
+    ctx.globalAlpha = 0.85 + Math.sin(now / 90) * 0.1;
+    ctx.fillText('🔥', t.x, t.y + flicker);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  /* === Pickups === */
+  for (const pk of G.pickups) {
+    if (pk.collected) continue;
+    ctx.save();
+    ctx.translate(pk.x, pk.y);
+    ctx.rotate(pk.r);
+    const bob = Math.sin(now / 340 + pk.x) * 3;
+    ctx.translate(0, bob);
+    ctx.font = '16px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 8;
+
+    if (pk.type === 'gold') {
+      ctx.shadowColor = '#806010';
+      ctx.fillText('◆', 0, 0);
+    } else if (pk.type === 'medkit') {
+      ctx.shadowColor = '#801010';
+      ctx.fillText('✚', 0, 0);
+      ctx.fillStyle = '#c04040';
+      ctx.font = 'bold 14px sans-serif';
+    } else if (pk.type === 'weapon') {
+      ctx.shadowColor = '#806030';
+      ctx.fillText(WEAPONS[pk.wep]?.icon || '🔫', 0, 0);
+    } else if (pk.type === 'xp') {
+      ctx.shadowColor = '#204060';
+      ctx.fillStyle = '#4080a0';
+      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* === Particles === */
+  for (const pt of G.particles) {
+    ctx.save();
+    ctx.globalAlpha = pt.life / pt.maxLife;
+    ctx.fillStyle   = pt.color;
+    ctx.shadowColor = pt.color;
+    ctx.shadowBlur  = 5;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* === Enemies === */
+  for (const e of G.enemies) {
+    if (!e.alive) continue;
+
+    const t      = now / 1000;
+    const wobble = Math.sin(t * 2.8 + e.animOffset) * 1.2;
+    const isBoss = e.type === 'beast';
+
+    ctx.save();
+    ctx.translate(e.x, e.y + wobble);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, e.size * 0.75, e.size * 0.85, e.size * 0.25, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Body glow (subtle)
+    ctx.shadowColor = e.color;
+    ctx.shadowBlur  = isBoss ? 18 : 6;
+
+    // Main body — rough organic shape via scaled arc
+    ctx.fillStyle = e.color;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, e.size * 1.1, e.size * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Darker centre cavity
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, e.size * 0.1, e.size * 0.55, e.size * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing eyes
+    const eyeColors = ['#c0c040', '#e0a020'];
+    for (let ei = 0; ei < 2; ei++) {
+      const ex = (ei === 0 ? -1 : 1) * e.size * 0.32;
+      ctx.fillStyle = '#200000';
+      ctx.beginPath(); ctx.arc(ex, -e.size * 0.2, e.size * 0.22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = eyeColors[0];
+      ctx.shadowColor = eyeColors[0]; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(ex, -e.size * 0.2, e.size * 0.1, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Boss-specific spikes
+    if (isBoss) {
+      ctx.strokeStyle = '#5a3020'; ctx.lineWidth = 4; ctx.shadowBlur = 0;
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + t * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ang) * e.size, Math.sin(ang) * e.size);
+        ctx.lineTo(Math.cos(ang) * (e.size + 14), Math.sin(ang) * (e.size + 14));
+        ctx.stroke();
+      }
+    }
+
+    // HP bar (only when damaged)
+    if (e.hp < e.maxHp) {
+      const pct = e.hp / e.maxHp;
+      ctx.fillStyle = '#200808';
+      ctx.fillRect(-e.size, -e.size - 9, e.size * 2, 5);
+      ctx.fillStyle = pct > 0.5 ? '#406030' : '#804020';
+      ctx.fillRect(-e.size, -e.size - 9, e.size * 2 * pct, 5);
+    }
+
+    ctx.restore();
+  }
+
+  /* === Players === */
+  for (const p of G.players) {
+    if (!p.alive) continue;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Invincibility blink
+    if (p.iframes > 0 && Math.floor(now / 80) % 2 === 0) { ctx.restore(); continue; }
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, p.size * 0.65, p.size * 0.85, p.size * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Energy shield ring
+    if (p.upgrades.shield && p.shield > 0) {
+      const sp = p.shield / p.maxShield;
+      ctx.strokeStyle = `rgba(60, 120, 200, ${sp * 0.7})`;
+      ctx.lineWidth   = 2.5;
+      ctx.shadowColor = '#2060c0'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.arc(0, 0, p.size + 7, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Lantern glow around player
+    const pGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, p.size * 3.5);
+    pGrad.addColorStop(0,   `rgba(160, 100, 40, 0.18)`);
+    pGrad.addColorStop(1,   'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath(); ctx.arc(0, 0, p.size * 3.5, 0, Math.PI * 2); ctx.fill();
+
+    // Body cloak
+    ctx.shadowColor = p.lightColor; ctx.shadowBlur = 8;
+    ctx.fillStyle   = p.bodyColor;
+    ctx.beginPath(); ctx.arc(0, 0, p.size, 0, Math.PI * 2); ctx.fill();
+
+    // Hood
+    ctx.fillStyle = '#1a1218';
+    ctx.beginPath();
+    ctx.ellipse(0, -p.size * 0.5, p.size * 0.8, p.size * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Face
+    ctx.fillStyle = '#c0905a';
+    ctx.beginPath(); ctx.arc(0, -p.size * 0.08, p.size * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1a1010';
+    ctx.beginPath(); ctx.arc(-3, -p.size * 0.12, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3,  -p.size * 0.12, 1.8, 0, Math.PI * 2); ctx.fill();
+
+    // Weapon icon badge
+    ctx.font = '10px serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.shadowBlur = 4;
+    ctx.fillText(WEAPONS[p.weapon].icon, p.size + 2, -2);
+
+    ctx.restore();
+  }
+
+  /* === Player bullets === */
+  for (const b of G.bullets) {
+    ctx.save();
+    ctx.fillStyle   = b.color;
+    ctx.shadowColor = b.color; ctx.shadowBlur = 7;
+    const ang = Math.atan2(b.vy, b.vx);
+    ctx.translate(b.x, b.y);
+    ctx.rotate(ang);
+    if (b.explosive) {
+      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillRect(-5, -2, 10, 4);
+    }
+    ctx.restore();
+  }
+
+  /* === Enemy projectiles === */
+  for (const b of G.eBullets) {
+    ctx.save();
+    ctx.fillStyle   = b.color;
+    ctx.shadowColor = b.color; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* === Floating texts (damage numbers, level-ups, pickups) === */
+  for (const ft of G.floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = ft.alpha;
+    ctx.font        = '12px "Share Tech Mono", monospace';
+    ctx.fillStyle   = ft.color;
+    ctx.textAlign   = 'center';
+    ctx.shadowColor = ft.color; ctx.shadowBlur = 6;
+    ctx.fillText(ft.txt, ft.x, ft.y);
+    ctx.restore();
+  }
+
+  /* === Dead player ghost === */
+  for (const p of G.players) {
+    if (p.alive) continue;
+    ctx.save();
+    ctx.globalAlpha = 0.22 + Math.sin(now / 320) * 0.08;
+    ctx.font = '26px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('💀', p.x, p.y);
+    ctx.restore();
+  }
+
+  /* === Vignette: dark corners to simulate cave depth === */
+  const vign = ctx.createRadialGradient(
+    canvas.width / 2, canvas.height / 2, canvas.height * 0.18,
+    canvas.width / 2, canvas.height / 2, canvas.height * 0.85
+  );
+  vign.addColorStop(0, 'rgba(0,0,0,0)');
+  vign.addColorStop(1, 'rgba(0,0,0,0.72)');
+  ctx.fillStyle = vign;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   HUD UPDATE — syncs DOM bars/labels to current game state
+   ──────────────────────────────────────────────────────────────────── */
+function updateHUD() {
+  if (!G || G.gameOver) return;
+
+  const p1 = G.players[0];
+  document.getElementById('p1hp').style.width    = (p1.hp / p1.maxHp * 100) + '%';
+  document.getElementById('p1hpNum').textContent = `${Math.ceil(p1.hp)}/${p1.maxHp}`;
+  document.getElementById('p1xp').style.width    = (p1.xp / p1.xpNext * 100) + '%';
+  document.getElementById('p1lvl').textContent   = `Lv${p1.level}`;
+  document.getElementById('p1weapon').textContent= `${WEAPONS[p1.weapon].icon} ${WEAPONS[p1.weapon].name}`;
+  if (p1.upgrades.shield) {
+    document.getElementById('p1shieldWrap').style.display = 'flex';
+    document.getElementById('p1shld').style.width = (p1.shield / p1.maxShield * 100) + '%';
+  }
+
+  document.getElementById('waveLabel').textContent = `Depth ${G.wave}`;
+  const mins = Math.floor(G.elapsed / 60);
+  const secs = Math.floor(G.elapsed % 60);
+  document.getElementById('timerLabel').textContent =
+    `${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+  document.getElementById('goldLabel').textContent  = `◆ ${G.gold} shards`;
+  document.getElementById('enemyCount').textContent =
+    `${G.enemies.filter(e => e.alive).length} hostiles`;
+
+  if (G.numPlayers === 2) {
+    const p2 = G.players[1];
+    document.getElementById('p2hp').style.width    = (p2.hp / p2.maxHp * 100) + '%';
+    document.getElementById('p2hpNum').textContent = `${Math.ceil(p2.hp)}/${p2.maxHp}`;
+    document.getElementById('p2xp').style.width    = (p2.xp / p2.xpNext * 100) + '%';
+    document.getElementById('p2lvl').textContent   = `Lv${p2.level}`;
+    document.getElementById('p2weapon').textContent= `${WEAPONS[p2.weapon].icon} ${WEAPONS[p2.weapon].name}`;
+    if (p2.upgrades.shield) {
+      document.getElementById('p2shieldWrap').style.display = 'flex';
+      document.getElementById('p2shld').style.width = (p2.shield / p2.maxShield * 100) + '%';
+    }
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   SHOP — between-wave upgrade screen
+   ──────────────────────────────────────────────────────────────────── */
+const SHOP_ITEMS = [
+  { id:'hp',           name:'Toughened Hide',    icon:'❤️',  desc:'+25 max HP, full heal',          baseCost:30,  maxLevel:5  },
+  { id:'dmg',          name:'Barbed Rounds',     icon:'💥',  desc:'Damage +20% per rank',           baseCost:35,  maxLevel:5  },
+  { id:'speed',        name:'Hollow Bones',      icon:'💨',  desc:'Move speed +15% per rank',       baseCost:30,  maxLevel:4  },
+  { id:'rate',         name:'Oiled Mechanism',   icon:'🔧',  desc:'Fire rate +12% per rank',        baseCost:40,  maxLevel:5  },
+  { id:'shield',       name:'Flux Shield',       icon:'🛡️',  desc:'Absorbs 50 damage before HP',   baseCost:60,  maxLevel:1  },
+  { id:'heal',         name:'Cave Fungus',        icon:'🍄',  desc:'Restore 40 HP right now',        baseCost:20,  maxLevel:99 },
+  { id:'repeater',     name:'Repeater',           icon:'🔥',  desc:'Unlock rapid-fire carbine',      baseCost:50,  maxLevel:1  },
+  { id:'blunderbuss',  name:'Blunderbuss',        icon:'💥',  desc:'Unlock spread-shot cannon',      baseCost:70,  maxLevel:1  },
+  { id:'carbine',      name:'Carbine',            icon:'🎯',  desc:'Unlock long-range rifle',        baseCost:90,  maxLevel:1  },
+  { id:'grenadelauncher',name:'Grenade Launcher', icon:'💣',  desc:'Unlock AOE grenade launcher',    baseCost:130, maxLevel:1  },
+  { id:'ethergun',     name:'Ether Cannon',       icon:'⚡',  desc:'Unlock ether beam weapon',       baseCost:160, maxLevel:1  },
+  { id:'medkitdrop',   name:'Supply Drop',        icon:'🏥',  desc:'Scatter 3 medkits on arena',     baseCost:25,  maxLevel:99 },
+];
+
+function openShop() {
+  G.shopOpen = true;
+  G.wave++;          // advance depth counter
+  renderShop();
+  document.getElementById('shopOverlay').style.display = 'flex';
+}
+
+function closeShop() {
+  document.getElementById('shopOverlay').style.display = 'none';
+  G.shopOpen = false;
+  startWave();
+}
+
+function renderShop() {
+  document.getElementById('shopGold').textContent = `◆ ${G.gold} shards`;
+  const grid = document.getElementById('shopGrid');
+  grid.innerHTML = '';
+
+  for (const item of SHOP_ITEMS) {
+    const level     = getUpgradeLevel(item.id);
+    const cost      = Math.round(item.baseCost * (1 + level * 0.5));
+    const maxed     = level >= item.maxLevel;
+    const affordable= G.gold >= cost;
+
+    const div = document.createElement('div');
+    div.className = 'shop-item' + (maxed ? ' maxed' : '') + (!affordable && !maxed ? ' cant-afford' : '');
+
+    div.innerHTML = `
+      <div class="s-icon">${item.icon}</div>
+      <div class="s-name">${item.name}</div>
+      <div class="s-desc">${item.desc}</div>
+      <div class="s-cost">${maxed ? '✓ acquired' : '◆ ' + cost}</div>
+      ${level > 0 && !maxed ? `<div class="s-level">rank ${level}/${item.maxLevel}</div>` : ''}
+    `;
+    if (!maxed) div.onclick = () => buyUpgrade(item.id, cost);
+    grid.appendChild(div);
+  }
+}
+
+/* Returns the current upgrade rank for a given item id */
+function getUpgradeLevel(id) {
+  const p = G.players[0];
+  const weaponIds = ['repeater', 'blunderbuss', 'carbine', 'grenadelauncher', 'ethergun'];
+  if (weaponIds.includes(id)) return G.players.some(pl => pl.weapon === id) ? 1 : 0;
+  if (id === 'shield')        return p.upgrades.shield ? 1 : 0;
+  if (id === 'heal' || id === 'medkitdrop') return 0; // consumables always available
+  return p.upgrades[id] || 0;
+}
+
+/* Purchase an upgrade, apply it to all active players */
+function buyUpgrade(id, cost) {
+  if (G.gold < cost) return;
+  G.gold -= cost;
+
+  const weaponIds = ['repeater', 'blunderbuss', 'carbine', 'grenadelauncher', 'ethergun'];
+
+  for (const p of G.players) {
+    if (weaponIds.includes(id)) {
+      p.weapon = id;
+    } else {
+      switch (id) {
+        case 'hp':
+          p.maxHp += 25;
+          p.hp     = p.maxHp;
+          p.upgrades.hp = (p.upgrades.hp || 0) + 1;
+          break;
+        case 'dmg':
+          p.upgrades.dmg = (p.upgrades.dmg || 0) + 1;
+          break;
+        case 'speed':
+          p.upgrades.speed = (p.upgrades.speed || 0) + 1;
+          break;
+        case 'rate':
+          p.upgrades.rate = (p.upgrades.rate || 0) + 1;
+          break;
+        case 'shield':
+          p.upgrades.shield = true;
+          p.shield          = p.maxShield;
+          break;
+        case 'heal':
+          p.hp = Math.min(p.maxHp, p.hp + 40);
+          break;
+        case 'medkitdrop': {
+          const ar = getArena();
+          for (let i = 0; i < 3; i++) {
+            G.pickups.push({
+              ...makePickup(
+                ar.x + Math.random() * ar.w,
+                ar.y + Math.random() * ar.h,
+                'medkit'
+              )
+            });
+          }
+          break;
+        }
+      }
+    }
+  }
+  renderShop();
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   GAME OVER SCREEN
+   ──────────────────────────────────────────────────────────────────── */
+function showGameOver() {
+  const ov   = document.getElementById('overlay');
+  ov.style.display = 'flex';
+  const mins = Math.floor(G.elapsed / 60);
+  const secs = Math.floor(G.elapsed % 60);
+
+  ov.innerHTML = `
+    <h1 style="color:#8a1a1a; text-shadow: 0 0 30px #500">Fallen</h1>
+    <div class="sub-title">The depths claimed you...</div>
+    <div class="hud-panel" style="margin-bottom:24px; padding:18px 32px; border-radius:4px; text-align:left; min-width:280px;">
+      <div style="font-family:'Special Elite',serif; font-size:16px; color:var(--bone-white); margin-bottom:12px; letter-spacing:2px; text-align:center;">
+        — Final Report —
+      </div>
+      <div class="stat-row"><div>Depth reached</div><span>${G.wave - 1}</span></div>
+      <div class="stat-row"><div>Creatures slain</div><span>${G.totalKills}</span></div>
+      <div class="stat-row"><div>Time survived</div><span>${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}</span></div>
+      <div class="stat-row"><div>Score</div><span>${G.score}</span></div>
+      <div class="stat-row"><div>Shards collected</div><span>${G.gold}</span></div>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center">
+      <button class="btn" onclick="startGame(${G.numPlayers})">Descend Again</button>
+      <button class="btn secondary" onclick="showMenu()">Return to Surface</button>
+    </div>`;
+}
+
+/* Return to main menu, tear down game state */
+function showMenu() {
+  G           = null;
+  gameRunning = false;
+  document.getElementById('hud').style.display        = 'none';
+  document.getElementById('shopOverlay').style.display = 'none';
+
+  const ov = document.getElementById('overlay');
+  ov.style.display = 'flex';
+  ov.innerHTML = `
+    <h1>DEPTHS</h1>
+    <div class="sub-title">Survive · Descend · Endure</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center">
+      <button class="btn" onclick="startGame(1)">Solo Descent</button>
+      <button class="btn secondary" onclick="startGame(2)">Co-op Descent</button>
+    </div>
+    <div class="controls-info">
+      <span style="color:var(--torch-amber)">DELVER I</span> &nbsp;
+      <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> move
+      &nbsp;|&nbsp; auto-aims &amp; fires<br>
+      <span style="color:#7aaa50">DELVER II</span> &nbsp;
+      <span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span> move
+      &nbsp;|&nbsp; auto-aims &amp; fires<br>
+      Collect <span style="color:#b08820">◆ Shards</span> ·
+      Grab <span style="color:#8a2020">✚ Bandages</span> ·
+      Visit <span style="color:var(--torch-amber)">Cache</span> between depths
+    </div>`;
+}
+
+/* ────────────────────────────────────────────────────────────────────
+   MAIN LOOP
+   ──────────────────────────────────────────────────────────────────── */
+function loop() {
+  if (!gameRunning) return;
+  const now = Date.now();
+  update(now);
+  draw(now);
+  animId = requestAnimationFrame(loop);
+}
+
+/* ── Animated background for the main menu (floating symbols) ── */
+function menuLoop() {
+  if (gameRunning) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#04030a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const t = Date.now() / 1000;
+  ctx.save();
+  ctx.font = '18px serif';
+  const symbols = ['🧟', '💀', '🦇', '🔥', '⚡', '🕸️', '🪨'];
+  for (let i = 0; i < 35; i++) {
+    const x = ((Math.sin(i * 1.3 + t * 0.35) * 0.5 + 0.5)) * canvas.width;
+    const y = ((Math.cos(i * 1.7 + t * 0.25) * 0.5 + 0.5)) * canvas.height;
+    ctx.globalAlpha = 0.12 + Math.sin(t + i) * 0.06;
+    ctx.fillText(symbols[i % symbols.length], x, y);
+  }
+  ctx.restore();
+
+  // Vignette on menu too
+  const vign = ctx.createRadialGradient(
+    canvas.width / 2, canvas.height / 2, canvas.height * 0.1,
+    canvas.width / 2, canvas.height / 2, canvas.height * 0.85
+  );
+  vign.addColorStop(0, 'rgba(0,0,0,0)');
+  vign.addColorStop(1, 'rgba(0,0,0,0.88)');
+  ctx.fillStyle = vign;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  requestAnimationFrame(menuLoop);
+}
+menuLoop();
+</script>
+</body>
+</html>
